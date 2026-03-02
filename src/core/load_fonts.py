@@ -8,18 +8,20 @@ from bpy.app.handlers import persistent
 
 from ..preferences.addon_preferences import get_addon_preferences
 from .font_family_model import add_font_to_family, sort_families
+from .load_fonts_model import (
+    DEFAULT_FONT_FORMATS,
+    build_font_data,
+    has_multi_component_styles,
+    is_supported_font_extension,
+    should_refresh_families,
+)
 
 
 # Font format
-font_formats = [
-    ".otf",
-    ".ttf",
-    ".ttc",
-    ".otc",
-]
+font_formats = DEFAULT_FONT_FORMATS
 
 
-def get_os_folders(debug):
+def get_os_folders(debug) -> list[str]:
     # Linux: Linux
     # Windows: Windows
     # Mac: Darwin
@@ -69,6 +71,7 @@ def get_os_folders(debug):
         ]
 
     print("FONTSELECTOR --- OS not supported")
+    return []
 
 
 def get_folder_size(start_path):
@@ -127,7 +130,7 @@ def get_font_families_from_folder(
         for file in files:
             filename, ext = os.path.splitext(file)
 
-            if ext.lower() in font_formats:
+            if is_supported_font_extension(ext, font_formats):
                 filepath = os.path.join(root, file)
                 # This might cause an exception due to a corrupt font file,
                 # so catch it and continue to the next file
@@ -168,11 +171,7 @@ def get_font_families_from_folder(
                         get_font_name(font, 2) or get_font_name(font, 17) or "Regular"
                     )  # Fallback to Typographic Subfamily
 
-                    font_datas = {
-                        "filepath": filepath,
-                        "name": font_name,
-                        "type": font_type,
-                    }
+                    font_datas = build_font_data(filepath, font_name, font_type)
 
                     existing = datas["families"].get(family)
                     datas["families"], added = add_font_to_family(
@@ -224,7 +223,7 @@ def refresh_font_families_json(
     datas = get_existing_families_datas()
 
     # Refresh
-    if datas is None or datas["size"] != size or force_refresh:
+    if should_refresh_families(datas, size, force_refresh):
         print("FONTSELECTOR --- Refreshing families datas")
 
         datas = {"size": size, "families": {}}
@@ -353,8 +352,7 @@ def reload_font_families_collections(
         new_family = props.add()
         new_family.name = family
 
-        multi_component = 0
-        regular = 0
+        font_types = set()
 
         for font in font_datas["families"][family]:
             new_font = new_family.fonts.add()
@@ -362,15 +360,9 @@ def reload_font_families_collections(
             new_font.name = font["type"] or "Unknown"
             new_font.filepath = font["filepath"] or ""
             new_font.font_name = font["name"] or "Unknown"
+            font_types.add(new_font.name)
 
-            if font["type"] == "Regular":
-                regular = 1
-
-            if font["type"] in ["Bold", "Italic", "Bold Italic"]:
-                multi_component = 1
-
-            if regular and multi_component:
-                new_family.multi_component = True
+        new_family.multi_component = has_multi_component_styles(font_types)
 
 
 def get_family_index_from_name(family_name):

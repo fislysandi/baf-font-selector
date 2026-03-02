@@ -1,5 +1,6 @@
 import bpy
 
+from ..core.switch_font_model import compute_switch_step
 from ..preferences.addon_preferences import get_addon_preferences
 
 
@@ -43,55 +44,27 @@ class FONTSELECTOR_OT_switch_font(bpy.types.Operator):
                 context.active_object.data.fontselector_object_properties
             )
 
-        family = families[active_object_props.family_index]
         current_type = active_object_props.family_types
-        available_types = get_enum_values(
-            active_object_props,
-            "family_types",
+        available_types = tuple(get_enum_values(active_object_props, "family_types"))
+
+        switch_step = compute_switch_step(
+            current_family_index=active_object_props.family_index,
+            family_count=len(families),
+            current_type=current_type,
+            available_types=available_types,
+            previous=self.previous,
         )
 
-        # Switch active object, selected objects will follow automatically
-        # Next
-        if not self.previous:
-            # End of available types
-            if available_types.index(current_type) >= len(available_types) - 1:
-                # Set family
-                if active_object_props.family_index == len(families) - 1:
-                    # Last family, set first family
-                    active_object_props.family_index = 0
-                else:
-                    # Set next family
-                    active_object_props.family_index += 1
+        active_object_props.family_index = switch_step["family_index"]
 
-            # Next type
-            else:
-                next_type = available_types[available_types.index(current_type) + 1]
-                active_object_props.family_types = next_type
+        type_name = switch_step["type_name"]
+        if type_name:
+            active_object_props.family_types = type_name
 
-        # Previous
-        else:
-            # End of available types
-            if available_types.index(current_type) == 0:
-                # Set family
-                if active_object_props.family_index == 0:
-                    # First family, set last family
-                    active_object_props.family_index = len(families) - 1
-                else:
-                    # Set previous family
-                    active_object_props.family_index -= 1
-                # Set last type
-                available_types = get_enum_values(
-                    active_object_props,
-                    "family_types",
-                )
-                previous_type = available_types[len(available_types) - 1]
-                active_object_props.family_types = previous_type
-
-            # Next type
-            else:
-                # Set previous type
-                previous_type = available_types[available_types.index(current_type) - 1]
-                active_object_props.family_types = previous_type
+        if switch_step["pick_last_from_new_family"]:
+            new_available_types = get_enum_values(active_object_props, "family_types")
+            if new_available_types:
+                active_object_props.family_types = new_available_types[-1]
 
         if debug:
             print("FONT SELECTOR --- Font switched")

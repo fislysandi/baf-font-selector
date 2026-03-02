@@ -1,6 +1,11 @@
 import bpy
 
 from .. import properties as pr
+from ..core.load_font_family_model import (
+    collect_font_datas,
+    find_family_index,
+    get_font_target_attr,
+)
 from ..preferences.addon_preferences import get_addon_preferences
 
 
@@ -26,26 +31,14 @@ class FONTSELECTOR_OT_load_font_family(bpy.types.Operator):
 
         family = families[self.font_family_name]
 
-        datas_list = []
-
-        # Get active object
-        datas_list.append(context.active_object.data)
-
-        # Get selected objects
-        for obj in context.selected_objects:
-            if obj.type == "FONT":
-                if obj.data == context.active_object.data:
-                    continue
-                datas_list.append(obj.data)
-
-        # active_datas = context.active_object.data
-
-        # Find index (clumsy way)
-        family_idx = 0
-        for fam in families:
-            if fam.name == self.font_family_name:
-                break
-            family_idx += 1
+        datas_list = collect_font_datas(
+            context.active_object.data,
+            tuple(context.selected_objects),
+        )
+        family_idx = find_family_index(
+            tuple(fam.name for fam in families),
+            self.font_family_name,
+        )
 
         # Prevent callback
         font_props = context.window_manager.fontselector_properties
@@ -59,35 +52,17 @@ class FONTSELECTOR_OT_load_font_family(bpy.types.Operator):
 
             # Set fonts
             for font in family.fonts:
-                # Set font
+                target_attr = get_font_target_attr(font.name)
+                if target_attr is None:
+                    continue
 
-                # Get specific datablock, import if necessary
-                if font.name in ["Regular", "Bold", "Italic", "Bold Italic"]:
-                    font_datablock = pr.get_font_datablock(
-                        font,
-                        debug,
-                    )
+                font_datablock = pr.get_font_datablock(font, debug)
+                setattr(obj_data, target_attr, font_datablock)
 
-                # Regular
                 if font.name == "Regular":
-                    obj_data.font = font_datablock
-
-                    # Store relink infos
                     obj_props = obj_data.fontselector_object_properties
                     obj_props.relink_family_name = family.name
                     obj_props.relink_type_name = "Regular"
-
-                # Bold
-                elif font.name == "Bold":
-                    obj_data.font_bold = font_datablock
-
-                # Italic
-                elif font.name == "Italic":
-                    obj_data.font_italic = font_datablock
-
-                # Bold Italic
-                elif font.name == "Bold Italic":
-                    obj_data.font_bold_italic = font_datablock
 
             # Change family index
             obj_data.fontselector_object_properties.family_index = family_idx
